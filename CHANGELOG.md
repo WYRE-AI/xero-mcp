@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Security
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
+
 ### Fixed
 
 - Align the Node-HTTP transport's `sessionIdGenerator` to `undefined`, matching the Workers transport. Neither transport maintains a session store — both create a fresh `Server` + `Transport` per request — so the previous `() => randomUUID()` on the Node-HTTP side was a copy/paste leftover implying session-stateful behavior that never existed.
