@@ -31,7 +31,7 @@ Conduit runs `xero-mcp` as a container sidecar. Behind Conduit, CONDUIT_S2S_SECR
 
 Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. Use `AUTH_MODE=env` (the image default) with `XERO_ACCESS_TOKEN` and `XERO_TENANT_ID`, or `AUTH_MODE=gateway` with per-request `X-Xero-Access-Token` and `X-Xero-Tenant-Id` headers. Both modes require a valid `X-Gateway-S2S` header signed with the secret on every `/mcp` request.
 
-The HTTP server refuses to start if the secret is missing or a known placeholder. For local development only, `MCP_ALLOW_INSECURE_DEV=1` allows an empty secret and forces the server to listen on `127.0.0.1`. Placeholders are always refused.
+The HTTP server refuses to start if the secret is missing, is a known placeholder, or has fewer than 32 characters after trimming. For local development only, `MCP_ALLOW_INSECURE_DEV=1` allows an empty secret and forces the server to listen on `127.0.0.1`. Placeholders and short non-empty secrets are always refused.
 
 ### Self-hosted Cloudflare Worker (not supported for production)
 
@@ -67,7 +67,7 @@ XERO_ACCESS_TOKEN=your-access-token XERO_TENANT_ID=your-tenant-id npm start
 
 ### Run (HTTP mode)
 
-`CONDUIT_S2S_SECRET` is required. If it is empty or a known placeholder, the process logs an error and exits non-zero. It never prints the secret.
+`CONDUIT_S2S_SECRET` is required. If it is empty, is a known placeholder, or has fewer than 32 characters after trimming, the process logs an error and exits non-zero. It never prints the secret.
 
 ```bash
 MCP_TRANSPORT=http \
@@ -92,7 +92,7 @@ The image listens on `0.0.0.0` inside the container. Publish the port on loopbac
 ```bash
 docker build -t xero-mcp .
 docker run \
-  -e CONDUIT_S2S_SECRET=your-s2s-secret \
+  -e CONDUIT_S2S_SECRET="$CONDUIT_S2S_SECRET" \
   -e AUTH_MODE=gateway \
   -p 127.0.0.1:8080:8080 \
   xero-mcp
@@ -102,7 +102,7 @@ Single-tenant HTTP (`AUTH_MODE=env`) still requires the S2S secret, then uses `X
 
 ```bash
 docker run \
-  -e CONDUIT_S2S_SECRET=your-s2s-secret \
+  -e CONDUIT_S2S_SECRET="$CONDUIT_S2S_SECRET" \
   -e AUTH_MODE=env \
   -e XERO_ACCESS_TOKEN=your-access-token \
   -e XERO_TENANT_ID=your-tenant-id \
@@ -115,7 +115,7 @@ docker run \
 The checked-in Compose service is gateway mode. It does not set `XERO_ACCESS_TOKEN` or `XERO_TENANT_ID` and does not use `env_file`, so a project `.env` cannot inject static vendor credentials into the container. Compose refuses to start when `CONDUIT_S2S_SECRET` is unset or empty, and publishes `127.0.0.1:8080:8080`.
 
 ```bash
-CONDUIT_S2S_SECRET=your-s2s-secret docker compose up
+CONDUIT_S2S_SECRET="$CONDUIT_S2S_SECRET" docker compose up
 ```
 
 ## Environment Variables
@@ -130,8 +130,8 @@ Copy [`.env.example`](.env.example). Leave `CONDUIT_S2S_SECRET` empty in that fi
 | `MCP_HTTP_PORT` | No | `8080` | HTTP server port |
 | `MCP_HTTP_HOST` | No | `0.0.0.0` when `CONDUIT_S2S_SECRET` is set | Bind address. A configured secret honors this value. With no secret, `MCP_ALLOW_INSECURE_DEV=1` forces `127.0.0.1`. The container image sets `0.0.0.0`. |
 | `AUTH_MODE` | No | `env` | `env` or `gateway`. Compose sets `gateway`. |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | — | Service-to-service HMAC secret. HTTP startup exits non-zero when this is empty or a known placeholder. Never commit a real value. The value is never logged. |
-| `MCP_ALLOW_INSECURE_DEV` | No | unset | Set to exactly `1` for local HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, skips `X-Gateway-S2S`, and binds `127.0.0.1` only. Does not accept a placeholder secret. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | — | Service-to-service HMAC secret of at least 32 characters after trimming. HTTP startup exits non-zero when this is empty or a known placeholder. Never commit a real value. The value is never logged. |
+| `MCP_ALLOW_INSECURE_DEV` | No | unset | Set to exactly `1` for local HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, skips `X-Gateway-S2S`, and binds `127.0.0.1` only. Does not accept placeholders or short non-empty secrets. |
 
 `/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 

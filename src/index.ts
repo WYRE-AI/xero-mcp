@@ -36,6 +36,7 @@ import {
 } from "./mcp-server.js";
 import { KNOWN_PLACEHOLDER_SECRETS, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
+const MIN_S2S_SECRET_LENGTH = 32;
 const LOOPBACK_HOST = "127.0.0.1";
 
 const MISSING_S2S_SECRET_ERROR =
@@ -45,6 +46,10 @@ const MISSING_S2S_SECRET_ERROR =
 
 const PLACEHOLDER_S2S_SECRET_ERROR =
   "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is a known placeholder. " +
+  "Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.";
+
+const SHORT_S2S_SECRET_ERROR =
+  `Refusing to start HTTP transport: CONDUIT_S2S_SECRET is shorter than ${MIN_S2S_SECRET_LENGTH} characters. ` +
   "Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.";
 
 const INSECURE_DEV_WARNING =
@@ -74,14 +79,17 @@ function singleHeader(
 
 /**
  * Secret for X-Gateway-S2S on /mcp. Read when HTTP starts, not at module load.
- * Empty is fail-closed unless MCP_ALLOW_INSECURE_DEV=1. A known placeholder
- * always refuses to start, including when that flag is set. The secret value
- * is never written to logs.
+ * Empty is fail-closed unless MCP_ALLOW_INSECURE_DEV=1. Placeholders and short
+ * non-empty secrets always block startup. The secret is never logged.
  */
 function resolveHttpS2sSecret(): string {
   const secret = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
   if (secret && KNOWN_PLACEHOLDER_SECRETS.has(secret.toLowerCase())) {
     console.error(PLACEHOLDER_S2S_SECRET_ERROR);
+    process.exit(1);
+  }
+  if (secret && secret.length < MIN_S2S_SECRET_LENGTH) {
+    console.error(SHORT_S2S_SECRET_ERROR);
     process.exit(1);
   }
   if (secret) return secret;
