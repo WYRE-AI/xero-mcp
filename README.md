@@ -12,9 +12,7 @@ Model Context Protocol (MCP) server for the [Xero Accounting API](https://develo
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/xero-mcp/tree/main)
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/WYRE-AI/xero-mcp)
-
-> **Note on registry auth:** This server depends only on public npm packages, so the Cloudflare and DigitalOcean cloud builders install its dependencies anonymously — no token is required for one-click deploy. (If a future release adds a private `@wyre-ai/*` dependency, you would supply a GitHub PAT with `read:packages` as a build variable — `NODE_AUTH_TOKEN` for Cloudflare Workers, a build-time `GITHUB_TOKEN` secret for DigitalOcean.)
+> **Note on registry auth:** DigitalOcean can install this server's public npm dependencies without a registry token.
 >
 > **Installing the published package:** The released package is published to the [GitHub Packages](https://github.com/WYRE-AI/xero-mcp/pkgs/npm/xero-mcp) npm registry, which requires authentication on every install (even for public packages). To install it, authenticate npm to `npm.pkg.github.com` with a GitHub PAT that has `read:packages`:
 >
@@ -22,6 +20,30 @@ Model Context Protocol (MCP) server for the [Xero Accounting API](https://develo
 > export NODE_AUTH_TOKEN=$(gh auth token)
 > npm install @wyre-ai/xero-mcp
 > ```
+
+## Deployment models
+
+### Behind Conduit (supported)
+
+Conduit runs `xero-mcp` as a container sidecar. Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret. The Conduit gateway signs every `/mcp` request with `X-Gateway-S2S`. This is the supported production path.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. Use `AUTH_MODE=env` (the image default) with `XERO_ACCESS_TOKEN` and `XERO_TENANT_ID`, or `AUTH_MODE=gateway` with per-request `X-Xero-Access-Token` and `X-Xero-Tenant-Id` headers. Both modes require a valid `X-Gateway-S2S` header signed with the secret on every `/mcp` request.
+
+The HTTP server refuses to start if the secret is missing or a known placeholder. For local development only, `MCP_ALLOW_INSECURE_DEV=1` allows an empty secret and forces the server to listen on `127.0.0.1`. Placeholders are always refused.
+
+### Self-hosted Cloudflare Worker (not supported for production)
+
+The Worker entry ([`src/worker.ts`](src/worker.ts)) requires `CONDUIT_S2S_SECRET` as a Worker secret. Every `/mcp` request except OPTIONS preflight must carry a valid `X-Gateway-S2S` header signed with that secret, regardless of `AUTH_MODE` (default `env`). A missing secret, a placeholder, or a secret shorter than 32 characters returns 503. A missing, invalid, or expired signature returns 401. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret. It never permits a placeholder or a short non-empty secret. Signing remains required when a real secret is set.
+
+The Worker sends no `Access-Control-Allow-Origin` header by default. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to allow browser access. Health probes at `/health` and `/healthz` remain open, and OPTIONS preflight returns 204.
+
+The Deploy to Cloudflare button has been removed because the deployment flow does not prompt for `CONDUIT_S2S_SECRET`.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
 
 ## Quick Start
 
@@ -111,7 +133,7 @@ Copy [`.env.example`](.env.example). Leave `CONDUIT_S2S_SECRET` empty in that fi
 | `CONDUIT_S2S_SECRET` | Yes for HTTP | — | Service-to-service HMAC secret. HTTP startup exits non-zero when this is empty or a known placeholder. Never commit a real value. The value is never logged. |
 | `MCP_ALLOW_INSECURE_DEV` | No | unset | Set to exactly `1` for local HTTP without `CONDUIT_S2S_SECRET`. Logs a warning, skips `X-Gateway-S2S`, and binds `127.0.0.1` only. Does not accept a placeholder secret. |
 
-`/health` stays unauthenticated and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ## HTTP authentication
 

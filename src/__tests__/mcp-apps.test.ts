@@ -13,6 +13,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import worker from "../worker.js";
+import { secret, sign } from "./worker-signing.js";
 import { listResources, readResource } from "../resources.js";
 import {
   buildInvoiceCard,
@@ -30,6 +31,7 @@ async function getAllTools(): Promise<Tool[]> {
     new Request("http://worker.local/mcp", {
       method: "POST",
       headers: {
+        "X-Gateway-S2S": sign(),
         Accept: "application/json, text/event-stream",
         "Content-Type": "application/json",
       },
@@ -40,7 +42,7 @@ async function getAllTools(): Promise<Tool[]> {
         params: {},
       }),
     }),
-    {},
+    { CONDUIT_S2S_SECRET: secret },
   );
   const body = (await res.json()) as { result?: { tools?: Tool[] } };
   return body.result?.tools ?? [];

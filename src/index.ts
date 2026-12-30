@@ -34,24 +34,7 @@ import {
   createMcpServer,
   resolveGatewayCredentials,
 } from "./mcp-server.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
-
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret: anyone who has read the docs could forge X-Gateway-S2S.
- */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
+import { KNOWN_PLACEHOLDER_SECRETS, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
@@ -133,10 +116,9 @@ function resolveListenHost(s2sSecret: string): string {
 }
 
 /**
- * Transport and auth configuration types
+ * Transport configuration
  */
 type TransportType = "stdio" | "http";
-type AuthMode = "env" | "gateway";
 
 /**
  * Start the server with stdio transport (default)
@@ -154,10 +136,14 @@ async function startStdioTransport(): Promise<void> {
  * Returns the listener so tests can close it. Signal handlers stay in main().
  */
 export async function startHttpTransport(): Promise<HttpServer> {
+  const authMode = process.env.AUTH_MODE || "env";
+  if (authMode !== "env" && authMode !== "gateway") {
+    console.error('Refusing to start HTTP transport: Invalid AUTH_MODE: expected "env" or "gateway".');
+    process.exit(1);
+  }
   const s2sSecret = resolveHttpS2sSecret();
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
   const host = resolveListenHost(s2sSecret);
-  const authMode = (process.env.AUTH_MODE as AuthMode) || "env";
   const isGatewayMode = authMode === "gateway";
 
   const httpServer = createServer(
